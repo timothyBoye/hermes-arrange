@@ -1,7 +1,8 @@
 // hermes-arrange: click and drag the sidebar navigation buttons to reorder them.
 //
 // The order is applied with a generated stylesheet (CSS `order`), so React's
-// own elements are never moved and re-renders cannot undo it.
+// own elements are never moved and re-renders cannot undo it. Dividers are the
+// one thing the plugin adds: its own elements, placed among the buttons.
 import { host, PALETTE_AREA } from '@hermes/plugin-sdk'
 
 const ID = 'hermes-arrange'
@@ -11,6 +12,11 @@ const NAV = '[data-slot="global-nav"]'
 const RAIL_ROWS = `${NAV} :is([data-slot="rail-core"], [data-slot="rail-plugins"]) .portal-nav-row`
 const CLASSIC_PREFIX = 'sidebar-nav-'
 const CLASSIC_ITEM = `[data-tour="sessions-sidebar"] li:has([data-tour^="${CLASSIC_PREFIX}"])`
+const CLASSIC_DIVIDER = '[data-tour="sessions-sidebar"] li[data-arrange-divider]'
+
+const DIVIDER = 'data-arrange-divider'
+const MENU = 'data-arrange-menu'
+const isDivider = key => key.startsWith('divider:')
 
 const quote = value => `"${String(value).replace(/["\\]/g, '\\$&')}"`
 
@@ -18,10 +24,14 @@ const quote = value => `"${String(value).replace(/["\\]/g, '\\$&')}"`
 // layout (the only stable handle it has) and by its id in the classic one.
 const LAYOUTS = {
   rail: {
-    rows: () => [...document.querySelectorAll(RAIL_ROWS)],
-    rowAt: target => target.closest?.(RAIL_ROWS) ?? null,
-    key: row => row.getAttribute('aria-label'),
-    selector: key => `${NAV} .portal-nav-row[aria-label=${quote(key)}]`,
+    // Where this layout's dividers live, and what element one is.
+    host: () => document.querySelector(NAV),
+    tag: 'div',
+    rows: () => [...document.querySelectorAll(`${RAIL_ROWS}, ${NAV} > [${DIVIDER}]`)],
+    rowAt: target => target.closest?.(`${RAIL_ROWS}, ${NAV} > [${DIVIDER}]`) ?? null,
+    key: row => row.getAttribute(DIVIDER) ?? row.getAttribute('aria-label'),
+    selector: key =>
+      isDivider(key) ? `[${DIVIDER}=${quote(key)}]` : `${NAV} .portal-nav-row[aria-label=${quote(key)}]`,
     // Built-in and plugin buttons live in two boxes either side of a divider.
     // Dissolving the boxes lets any button go anywhere in one column.
     css: () => `
@@ -32,17 +42,41 @@ const LAYOUTS = {
       ${NAV}[data-collapsed="true"] [data-slot="global-nav-header"] { margin-bottom: calc(var(--portal-rail-gap, 1rem) - 0.25rem) !important; }
       ${NAV} .portal-rail-foot { order: 100000; margin-top: auto !important; }
       ${RAIL_ROWS} { order: 500; flex-shrink: 0; }`,
-    order: (key, index) => `${NAV} .portal-rail-group .portal-nav-row[aria-label=${quote(key)}] { order: ${index}; }`
+    order: (key, index) =>
+      isDivider(key)
+        ? `${NAV} > [${DIVIDER}=${quote(key)}] { order: ${index}; }`
+        : `${NAV} .portal-rail-group .portal-nav-row[aria-label=${quote(key)}] { order: ${index}; }`
   },
   classic: {
-    rows: () => [...document.querySelectorAll(CLASSIC_ITEM)],
-    rowAt: target => target.closest?.(CLASSIC_ITEM) ?? null,
-    key: row => row.querySelector(`[data-tour^="${CLASSIC_PREFIX}"]`)?.getAttribute('data-tour'),
-    selector: key => `${CLASSIC_ITEM}:has([data-tour=${quote(key)}])`,
+    host: () => document.querySelector(CLASSIC_ITEM)?.parentElement ?? null,
+    tag: 'li',
+    rows: () => [...document.querySelectorAll(`${CLASSIC_ITEM}, ${CLASSIC_DIVIDER}`)],
+    rowAt: target => target.closest?.(`${CLASSIC_ITEM}, ${CLASSIC_DIVIDER}`) ?? null,
+    key: row =>
+      row.getAttribute(DIVIDER) ??
+      row.querySelector(`[data-tour^="${CLASSIC_PREFIX}"]`)?.getAttribute('data-tour'),
+    selector: key =>
+      isDivider(key) ? `[${DIVIDER}=${quote(key)}]` : `${CLASSIC_ITEM}:has([data-tour=${quote(key)}])`,
     css: () => `${CLASSIC_ITEM} { order: 500; }`,
-    order: (key, index) => `${CLASSIC_ITEM}:has([data-tour=${quote(key)}]) { order: ${index}; }`
+    order: (key, index) =>
+      isDivider(key)
+        ? `[${DIVIDER}=${quote(key)}] { order: ${index}; }`
+        : `${CLASSIC_ITEM}:has([data-tour=${quote(key)}]) { order: ${index}; }`
   }
 }
+
+// A divider is a thin line inside a taller strip, so there is something to grab.
+const BASE_CSS = `
+  [${DIVIDER}] { display: flex; align-items: center; flex: none; height: 9px; padding-inline: 8px;
+    order: 500; list-style: none; cursor: grab; -webkit-app-region: no-drag; }
+  [${DIVIDER}]::after { content: ""; flex: 1; height: 1px;
+    background: var(--portal-stroke-divider, var(--ui-stroke-secondary, currentColor)); }
+  [${MENU}] { position: fixed; z-index: 2147483647; min-width: 170px; padding: 4px; border-radius: 8px;
+    border: 1px solid var(--ui-stroke-secondary, #8884); background: var(--ui-bg-elevated, Canvas);
+    color: var(--ui-text-primary, CanvasText); box-shadow: 0 8px 24px #0004; -webkit-app-region: no-drag; }
+  [${MENU}] button { display: block; width: 100%; padding: 5px 8px; border: 0; border-radius: 5px;
+    background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  [${MENU}] button:is(:hover, :focus-visible) { background: var(--ui-control-hover-background, #8883); }`
 
 /** Merge the on-screen order into the saved one. Buttons that are not showing
  *  right now (a disabled plugin, say) keep their saved slot. */
@@ -65,7 +99,7 @@ export function moveTo(keys, key, index) {
 export default {
   id: ID,
   name: 'Arrange sidebar',
-  description: 'Click and drag the sidebar navigation buttons to reorder them.',
+  description: 'Drag the sidebar navigation buttons to reorder them, and add dividers.',
 
   register(ctx) {
     const load = name => {
@@ -81,8 +115,41 @@ export default {
     style.dataset.plugin = ID
     document.head.appendChild(style)
 
+    let menu = null
+    let serial = 0
+
+    // Make the dividers on screen match the saved ones. Hermes can rebuild the
+    // sidebar at any time, so this also puts back any that went with it.
+    const sync = () => {
+      for (const [name, layout] of Object.entries(LAYOUTS)) {
+        const parent = layout.host()
+        const wanted = new Set(orders[name].filter(isDivider))
+
+        for (const node of document.querySelectorAll(`${layout.tag}[${DIVIDER}][data-layout="${name}"]`)) {
+          const key = node.getAttribute(DIVIDER)
+
+          if (node.parentElement === parent && wanted.has(key)) wanted.delete(key)
+          else node.remove()
+        }
+
+        if (!parent) continue
+
+        for (const key of wanted) {
+          const node = document.createElement(layout.tag)
+          node.setAttribute(DIVIDER, key)
+          node.dataset.layout = name
+          node.setAttribute('role', 'separator')
+          // Keeps Hermes's own app-wide right-click menu from opening too.
+          node.setAttribute('data-context-menu-skip', '')
+          node.title = 'Drag to move, right-click to remove'
+          parent.appendChild(node)
+        }
+      }
+    }
+
     const paint = () => {
-      const rules = []
+      sync()
+      const rules = [BASE_CSS]
 
       for (const [name, layout] of Object.entries(LAYOUTS)) {
         if (!orders[name].length) continue
@@ -129,7 +196,77 @@ export default {
       window.setTimeout(() => window.removeEventListener('click', swallow, true), 0)
     }
 
+    const save = name => {
+      ctx.storage.set(`order.${name}`, orders[name])
+      paint()
+    }
+
+    // Add a divider under the button `after`, or at the bottom.
+    const addDivider = (name, after) => {
+      const keys = visibleKeys(LAYOUTS[name])
+      const key = `divider:${Date.now().toString(36)}-${++serial}`
+      const at = keys.indexOf(after)
+      keys.splice(at < 0 ? keys.length : at + 1, 0, key)
+      orders[name] = mergeOrder(orders[name], keys)
+      save(name)
+    }
+
+    const removeDivider = (name, key) => {
+      orders[name] = orders[name].filter(k => k !== key)
+      save(name)
+    }
+
+    const closeMenu = () => {
+      menu?.remove()
+      menu = null
+    }
+
+    const openMenu = (x, y, label, run) => {
+      closeMenu()
+      menu = document.createElement('div')
+      menu.setAttribute(MENU, '')
+      menu.setAttribute('role', 'menu')
+
+      const item = document.createElement('button')
+      item.type = 'button'
+      item.setAttribute('role', 'menuitem')
+      item.textContent = label
+      item.addEventListener('click', () => {
+        closeMenu()
+        run()
+      })
+
+      menu.appendChild(item)
+      document.body.appendChild(menu)
+      const box = menu.getBoundingClientRect()
+      menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - box.width - 4))}px`
+      menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - box.height - 4))}px`
+      item.focus()
+    }
+
+    const onContextMenu = event => {
+      if (!(event.target instanceof Element)) return
+
+      for (const [name, layout] of Object.entries(LAYOUTS)) {
+        const row = layout.rowAt(event.target)
+        const key = row && layout.key(row)
+
+        // Classic buttons already have a right-click menu of their own.
+        if (!key || (name === 'classic' && !isDivider(key))) continue
+
+        event.preventDefault()
+        event.stopImmediatePropagation()
+
+        if (isDivider(key)) openMenu(event.clientX, event.clientY, 'Remove divider', () => removeDivider(name, key))
+        else openMenu(event.clientX, event.clientY, 'Add divider below', () => addDivider(name, key))
+
+        return
+      }
+    }
+
     const onDown = event => {
+      if (menu && event.target instanceof Node && !menu.contains(event.target)) closeMenu()
+
       if (event.button !== 0 || event.metaKey || event.ctrlKey || !(event.target instanceof Element)) return
 
       for (const [name, layout] of Object.entries(LAYOUTS)) {
@@ -174,10 +311,12 @@ export default {
     }
 
     const onKey = event => {
-      if (event.key !== 'Escape' || !drag?.active) return
+      if (event.key !== 'Escape' || !(menu || drag?.active)) return
       event.preventDefault()
       event.stopImmediatePropagation()
-      finish(false)
+
+      if (menu) closeMenu()
+      else finish(false)
     }
 
     ctx.addEventListener(window, 'pointerdown', onDown, true)
@@ -185,10 +324,53 @@ export default {
     ctx.addEventListener(window, 'pointerup', () => finish(true), true)
     ctx.addEventListener(window, 'pointercancel', () => finish(false), true)
     ctx.addEventListener(window, 'keydown', onKey, true)
-    ctx.addEventListener(window, 'blur', () => finish(true))
+    ctx.addEventListener(window, 'blur', () => {
+      closeMenu()
+      finish(true)
+    })
+    ctx.addEventListener(window, 'contextmenu', onContextMenu, true)
+
+    // Put dividers back after Hermes redraws the sidebar. At most once a frame,
+    // because chat text streaming in changes the page constantly.
+    let frame = 0
+    const observer = new MutationObserver(() => {
+      if (frame || !Object.values(orders).some(keys => keys.some(isDivider))) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        sync()
+      })
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+
     ctx.onDispose(() => {
       drag = null
+      observer.disconnect()
+      window.cancelAnimationFrame(frame)
+      closeMenu()
+      document.querySelectorAll(`[${DIVIDER}]`).forEach(node => node.remove())
       style.remove()
+    })
+
+    ctx.register({
+      id: 'add-divider',
+      area: PALETTE_AREA,
+      data: {
+        id: `${ID}.add-divider`,
+        label: 'Add sidebar divider',
+        keywords: ['sidebar', 'arrange', 'separator', 'line', 'nav'],
+        run: () => {
+          const name = Object.keys(LAYOUTS).find(n => LAYOUTS[n].rows().some(row => row.offsetHeight))
+
+          if (!name) {
+            host.notify({ kind: 'error', message: 'Show the sidebar first, then add the divider.' })
+
+            return
+          }
+
+          addDivider(name)
+          host.notify({ kind: 'success', message: 'Divider added at the bottom. Drag it where you want it.' })
+        }
+      }
     })
 
     ctx.register({
@@ -196,7 +378,7 @@ export default {
       area: PALETTE_AREA,
       data: {
         id: `${ID}.reset`,
-        label: 'Reset sidebar button order',
+        label: 'Reset sidebar order and dividers',
         keywords: ['sidebar', 'arrange', 'reorder', 'nav', 'default'],
         run: () => {
           for (const name of Object.keys(orders)) {
@@ -205,7 +387,7 @@ export default {
           }
 
           paint()
-          host.notify({ kind: 'success', message: 'Sidebar buttons are back in their original order.' })
+          host.notify({ kind: 'success', message: 'Sidebar buttons are back in their original order, with no dividers.' })
         }
       }
     })
