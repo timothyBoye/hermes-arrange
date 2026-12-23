@@ -145,10 +145,85 @@ try {
   const shot = await cdp('Page.captureScreenshot')
   writeFileSync(new URL('./screenshot.png', import.meta.url), Buffer.from(shot.data, 'base64'))
 
+  // Dividers. They show up in these lists as ''.
+  await js('window.reset()')
+  const rightClick = async ([x, y]) => {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'right', buttons: type === 'mousePressed' ? 2 : 0, clickCount: 1 })
+    }
+    await sleep(50)
+  }
+  const choose = async () => {
+    const [label, x, y] = await js(`(() => { const b = document.querySelector('[data-arrange-menu] button');
+      const r = b.getBoundingClientRect(); return [b.textContent, r.x + r.width / 2, r.y + r.height / 2] })()`)
+    await mouse('mousePressed', [x, y], 1)
+    await mouse('mouseReleased', [x, y], 0)
+    await sleep(50)
+    return label
+  }
+  const lines = () => order('nav :is(button.portal-nav-row, [data-arrange-divider])')
+  const dividerAt = () =>
+    js(`(() => { const r = document.querySelector('nav [data-arrange-divider]').getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+
+  await rightClick(await center('Agents'))
+  check('right-click offers a divider', await choose(), 'Add divider below')
+  check('divider added below the button', await lines(),
+    ['Chats', 'Agents', '', 'Connections', 'Hermes Market', 'Library', W, 'Project Progress', 'Settings'])
+  check('the divider is visible', await js(`(() => { const d = document.querySelector('[data-arrange-divider]');
+    return [d.offsetHeight, d.offsetWidth > 100, getComputedStyle(d, '::after').height] })()`), [9, true, '1px'])
+
+  check('the app-wide right-click menu is told to stay out',
+    await js(`document.querySelector('[data-arrange-divider]').hasAttribute('data-context-menu-skip')`), true)
+
+  const grab = await dividerAt()
+  const drop = (await center('Library'))[1] + 8
+  await mouse('mousePressed', grab, 1)
+  for (let i = 1; i <= 12; i++) await mouse('mouseMoved', [grab[0], grab[1] + ((drop - grab[1]) * i) / 12], 1)
+  await mouse('mouseReleased', [grab[0], drop], 0)
+  await sleep(50)
+  check('divider dragged', await lines(),
+    ['Chats', 'Agents', 'Connections', 'Hermes Market', 'Library', '', W, 'Project Progress', 'Settings'])
+
+  await drag('Project Progress', 'Chats', -8)
+  check('buttons still drag past a divider', (await lines())[0], 'Project Progress')
+  const kept = await lines()
+  await open()
+  check('divider survives a reload', await lines(), kept)
+
+  await js(`document.querySelector('[data-arrange-divider]').remove()`)
+  await sleep(150)
+  check('a redraw that drops the divider gets it back', await lines(), kept)
+
+  await rightClick(await dividerAt())
+  await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
+  check('Escape closes the menu', await js(`document.querySelector('[data-arrange-menu]')`), null)
+  await rightClick(await dividerAt())
+  check('right-click a divider offers removal', await choose(), 'Remove divider')
+  check('divider removed', await lines(), kept.filter(Boolean))
+
+  await js(`window['add-divider']()`)
+  check('the command adds a divider above Settings', (await lines()).slice(-2), ['', 'Settings'])
+
+  await rightClick(await center('new-session'))
+  check('classic buttons keep their own menu', await js(`document.querySelector('[data-arrange-menu]')`), null)
+
+  await js('window.reset()')
+  const count = () => js(`document.querySelectorAll('[data-arrange-divider]').length`)
+  check('reset removes dividers', await count(), 0)
+
+  await js(`document.querySelector('nav').style.display = 'none'; window['add-divider']()`)
+  check('classic layout gets a divider from the command',
+    (await order('[data-tour=sessions-sidebar] li')).at(-1), '')
+  await js(`window.reset(); document.querySelector('nav').style.display = ''`)
+
+  await js(`window['add-divider']()`)
   await js('window.reset()')
   check('reset restores the original order', await rail(), stock)
+  await js(`window['add-divider']()`)
   await drag('Library', 'Chats', -8)
   await js('window.dispose()')
+  check('turning the plugin off removes dividers', await js(`document.querySelectorAll('[data-arrange-divider]').length`), 0)
   check('turning the plugin off restores the original order', await rail(), stock)
 } finally {
   socket.close()

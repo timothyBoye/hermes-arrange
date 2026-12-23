@@ -7,7 +7,17 @@ kept when you quit and reopen Hermes.
 
 - Drag a button up or down and let go.
 - Press **Esc** while dragging to cancel.
-- To undo everything: ⌘K, then **Reset sidebar button order**.
+- To undo everything: ⌘K, then **Reset sidebar order and dividers**.
+
+## Dividers
+
+- Right-click a button, then **Add divider below**. Or press ⌘K, then
+  **Add sidebar divider** (it appears at the bottom).
+- Drag a divider to move it.
+- Right-click a divider, then **Remove divider**.
+
+In the classic layout, buttons keep their own right-click menu, so add dividers
+with ⌘K.
 
 The bell and Settings buttons at the bottom stay where they are.
 
