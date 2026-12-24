@@ -50,7 +50,4 @@ the real plugin. Serve this folder over HTTP and drag its buttons.
 
 ## Licence
 
-© 2026 Timothy Boye. Licensed under
-[Creative Commons Attribution 4.0 International (CC BY 4.0)](LICENSE).
-You may use, share and change this plugin, including commercially, as long as you
-give credit, link to the licence and say if you made changes.
+[MIT](LICENSE) © 2026 Timothy Boye
