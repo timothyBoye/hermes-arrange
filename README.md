@@ -1,36 +1,37 @@
 # hermes-arrange
 
-Click and drag the Hermes Desktop sidebar buttons to reorder them. The order is
-kept when you quit and reopen Hermes.
+Click and drag the Hermes Desktop sidebar buttons to reorder them and add dividers to group them.
 
 ## Use
 
 - Drag a button up or down and let go.
 - Press **Esc** while dragging to cancel.
+- Right-click the buttons and select Add Divider Or press ⌘K, then
+  **Add sidebar divider** to add movable dividers between the buttons.^
 - To undo everything: ⌘K, then **Reset sidebar order and dividers**.
 
-## Dividers
-
-- Right-click a button, then **Add divider below**. Or press ⌘K, then
-  **Add sidebar divider** (it appears at the bottom).
-- Drag a divider to move it.
-- Right-click a divider, then **Remove divider**.
-
-In the classic layout, buttons keep their own right-click menu, so add dividers
+^In the classic layout, buttons keep their own right-click menu, so add dividers
 with ⌘K.
-
-The bell and Settings buttons at the bottom stay where they are.
-
-Once you have arranged the buttons, the line between built-in and plugin buttons
-is hidden, so they can be mixed freely.
 
 ## Install
 
+Repository: <https://github.com/timothyBoye/hermes-arrange>
+
+In Hermes Desktop:
+
+1. Open the **Plugins** page and choose **Install from Git**.
+2. Paste `https://github.com/timothyBoye/hermes-arrange`.
+3. Choose **Review repository**, then **Install**.
+
+Or from a terminal:
+
 ```sh
-ln -s ~/Code_Projects/Hermes-Plugins/hermes-arrange ~/.hermes/desktop-plugins/hermes-arrange
+hermes plugins install https://github.com/timothyBoye/hermes-arrange
 ```
 
-Hermes loads it within a few seconds (or ⌘K, **Reload desktop plugins**).
+The terminal may warn that there is no `plugin.yaml`. That is expected, because
+this plugin only changes the desktop app. If nothing changes, press ⌘K and run
+**Reload desktop plugins**.
 
 ## Limits
 
